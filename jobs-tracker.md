@@ -11,3 +11,9 @@
 | 2026-11-29 | Hire Fellows (Unipal) | Marketing Specialist | Riyadh | https://to.indeed.com/aa4zt4sdzjnm |
 | 2026-11-29 | Plaza Premium Group | Marketing Executive | Jeddah | https://sabbar.com/en/jobs/c-jeddah-r-marketing-executive/id-c550aeb5-7802-491b-892e-d19bdd06c84e |
 | 2026-11-29 | medical company | Digital Marketing Specialist (Paid Ads) | Jeddah | https://to.indeed.com/aadjt28lwxch |
+| 2026-12-01 | al-mohanad | Performance Marketing Specialist -أخصائي أداء تسويقي | Jeddah | https://to.indeed.com/aa9fvsldhfhl |
+| 2026-12-01 | Whitecollars (client) | Digital Marketing & E-commerce Officer, Riyadh (Hybrid) | Riyadh | https://to.indeed.com/aad8hw62qjdh |
+| 2026-12-01 | Mefriend | Social Media Coordinator | Riyadh | https://to.indeed.com/aal6zh4dwtwb |
+| 2026-12-01 | Ethos interactive | Social Media Manager | Riyadh | https://to.indeed.com/aaqznj84ttps |
+| 2026-12-01 | مؤسسة سالم وصل الله عزاب الثبيتي للمقاولات العامة | مصور ومونتير وأخصائي سوشل ميديا عقارات | Jeddah | https://sabbar.com/en/jobs/c-jeddah-r-مصور-ومونتير-وأخصائي-سوشل-ميديا-عقارات/id-131d2ae5-5c7c-42e1-8b28-49aaaae813ca |
+| 2026-12-01 | Almusbah Blend | Creative Content & Social Media Specialist | Jeddah | https://sabbar.com/en/jobs/c-jeddah-r-creative-content-social-media-specialist/id-71f0603e-1bfc-423d-abb5-962ebc8476e9 |
