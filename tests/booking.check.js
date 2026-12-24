@@ -65,11 +65,11 @@ for (const who of ['shop', 'own']) {
       const answer = await p.write(ask);
       assert.deepStrictEqual(p.booked(), []);
       assert.ok(answer.includes(SAYS[next === tomorrow ? 'time' : 'closed'][lang]), answer);
-    } else if (who === 'shop') { // opens at 4 PM: the usual 11:00 is not possible
+    } else { // the built-in answer takes 11:00, or the opening time: this shop opens at 4 PM, the own company at 9 AM
       const p = page(who, lang, live, { en: 'Sat-Thu 4 PM - 11 PM', ar: 'السبت - الخميس 4 م - 11 م', ur: 'ہفتہ تا جمعرات شام 4 تا رات 11' }[lang]);
       await p.write(ask);
       if (next !== tomorrow) await p.write(YES[lang]);
-      assert.deepStrictEqual(p.booked(), [entry(next, '16:00')]);
+      assert.deepStrictEqual(p.booked(), [entry(next, who === 'shop' ? '16:00' : '11:00')]);
     }
   }));
 }
