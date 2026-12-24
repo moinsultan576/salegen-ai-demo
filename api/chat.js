@@ -29,6 +29,16 @@ function rateLimited(ip) {
 const bizOf = b => (b.biz && typeof b.biz === 'object' && clip(b.biz.name, 60) && clip(b.biz.services, 1200) ? b.biz : null);
 const hoursOf = b => (bizOf(b) ? clip(b.biz.hours, 80) : H.OWN[b.lang] || H.OWN.en);
 
+// Words that show a question or a price request, and words that show a wish for an appointment (a yes, a day, a time, a booking).
+const QUESTION = /[?؟]|\b(what|which|where|how|prices?|costs?)\b|سعا?ر|قیمت|(?<!\p{L})((كم|بكم|وش|وين|هل)(?!\p{L})|کتن|کیا|کہاں)/iu;
+const WISH = new RegExp([
+  /\b(yes|yeah|book|appoint|reserv|schedul|call|meet|visit|come|demo|trial|today|tonight|tomorrow|morning|afternoon|evening|night|noon|(sun|mon|tues|wednes|thurs|fri|satur)day)|\bat \d|\d ?(am|pm|:\d)/,
+  /نعم|[اأإ]ي(ه|وه?)(?!\p{L})|حجز|موعد|مواعيد|اجتماع|مكالم|[اأ]تصا?ل|زيار|[اأ]زور|تجريبي|اليوم|بكر[ةه]|غد[اً](?!ء)|صباح|الصبح|الظهر|العصر|المغرب|مساء|الليل|الساعة|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمعة|السبت/u,
+  /(?<!\p{L})((جی|ہاں|بک|کل|رات|پیر)(?!\p{L})|آ سک)|بکنگ|اپائنٹمنٹ|میٹنگ|ملاقات|وزٹ|ڈیمو|ٹرائل|کال(?!ج)|آج|صبح|دوپہر|شام(?!ل)|بجے|اتوار|منگل|بدھ|جمعرات|جمعہ|ہفت[ہے]/u
+].map(r => r.source).join('|'), 'iu');
+// The customer asks something ("How much is it?") and has shown no wish for an appointment in this chat: a time may be offered, not booked.
+const onlyAsks = messages => { const said = messages.filter(m => m.role === 'user').map(m => m.content); return QUESTION.test(said[said.length - 1]) && !said.some(x => WISH.test(x)); };
+
 // Booking rules for both prompts, with the opening hours of the next days worked out for the model.
 function bookingRules(b, wish) {
   const hours = hoursOf(b), week = H.read(hours), now = H.saudi(), reminder = '- Never promise a reminder: none is sent.';
@@ -44,6 +54,7 @@ ${reminder}`;
 ${days.join('\n')}
   No day given: day_offset ${(first.next || first).day}. No time given: 11:00, or the opening time if 11:00 is outside the hours.
 - If they want a closed day or a time outside these hours: say so, offer the next open day and time, and set action "none" until they agree.
+- A question (price, services, hours) is not a booking, even if you suggest a call: answer it with action "none". You may offer an open time and ask if it suits them.
 ${reminder}`;
 }
 
@@ -246,17 +257,21 @@ module.exports = async (req, res) => {
     const out = parse(raw);
     if (!out) throw new Error('unparseable reply');
     let action = ['book_meeting', 'send_proposal'].includes(out.action) ? out.action : 'none';
-    let reply = clip(out.reply, 1200), meeting = null;
-    if (action === 'book_meeting') { // the model proposes a time, the working hours decide
-      const m = out.meeting || {}, day = parseInt(m.day_offset, 10), hours = hoursOf(b);
+    let reply = clip(out.reply, 1200), meeting = null, offer; // offer = a time the customer only has to say yes to
+    if (action === 'book_meeting') { // the model proposes a time, the customer's words and the working hours decide
+      const m = out.meeting || {}, day = parseInt(m.day_offset, 10), hours = hoursOf(b), asks = onlyAsks(messages);
       const r = H.check(hours, isNaN(day) ? 1 : Math.max(0, Math.min(14, day)), /^([01]?\d|2[0-3]):[0-5]\d$/.test(m.time) ? m.time : '11:00');
-      if (r.ok) meeting = { day_offset: r.day, time: r.time };
-      else { action = 'none'; reply = H.say(b.lang, r, hours); }
+      const free = r.ok ? r : r.next, slot = free && { day_offset: free.day, time: free.time };
+      if (r.ok && !asks) meeting = slot;
+      else {
+        action = 'none'; offer = slot;
+        if (!asks) reply = H.say(b.lang, r, hours); else if (free) reply += '\n\n' + H.offer(b.lang, free);
+      }
     }
     const v = b.visitor && typeof b.visitor === 'object' ? { name: clip(b.visitor.name, 60), email: clip(b.visitor.email, 80), company: clip(b.visitor.company, 60) } : {};
     await store.log('chats', { ts: Date.now(), v, lead: clip(b.lead && b.lead.name, 60), biz: b.biz && typeof b.biz === 'object' ? clip(b.biz.name, 60) : undefined, q: clip(messages[messages.length - 1].content, 500), a: reply.slice(0, 500), action, lang: clip(b.lang, 5) });
     res.setHeader('X-AI-Ms', String(Date.now() - t0)); if (callGemini.used) res.setHeader('X-AI-Model', callGemini.used);
-    return res.status(200).json({ reply, action, meeting, score_delta: Math.max(0, Math.min(10, parseInt(out.score_delta, 10) || 2)) });
+    return res.status(200).json({ reply, action, meeting, offer, score_delta: Math.max(0, Math.min(10, parseInt(out.score_delta, 10) || 2)) });
   } catch (e) {
     console.error(e);
     return res.status(502).json({ error: 'AI unavailable' });

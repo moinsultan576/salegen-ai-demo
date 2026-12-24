@@ -617,7 +617,7 @@ function aiReply(c, text) {
   const name = (l.names && l.names[lg]) || l.name.split(' ')[0];
   const has = re => re.test(s);
   let k = 'r_default', v = { name }, effect = null;
-  if (has(/(book|call|meeting|schedule|tomorrow|appointment|موعد|مكالمة|اجتماع|احجز|غدا|غداً|میٹنگ|کال|بک|اپائنٹمنٹ)/)) { k = 'r_meet'; effect = 'meet'; }
+  if (has(/(\bbook|call|meeting|schedule|tomorrow|appointment|موعد|مكالمة|اجتماع|احجز|غدا(?!ء)|غداً|میٹنگ|کال|بک|اپائنٹمنٹ)/)) { k = 'r_meet'; effect = 'meet'; }
   else if (has(/(demo|trial|عرض تجريبي|تجريبي|تجربة|ڈیمو|ٹرائل)/)) k = 'r_demo';
   else if (has(/(proposal|quotation|quote|عرض السعر|عرض سعر|پروپوزل|کوٹیشن)/)) { k = 'r_prop'; effect = 'prop'; }
   else if (has(/(starter|basic|الأساسية|اسٹارٹر)/)) k = 'r_starter';
@@ -639,7 +639,7 @@ function bizReply(c, text, B) {
   const l = lead(c.lead), lg = detectLang(text), s = text.toLowerCase(), has = re => re.test(s);
   const v = { b: B.name, p: B.services, h: B.hours, m: B.more };
   let k = 'bz_def', effect = null;
-  if (has(/(book|appointment|reserve|reservation|tomorrow|visit|call|meeting|موعد|احجز|حجز|بكرة|غدا|غداً|زيارة|مكالمة|اپائنٹمنٹ|بک|کل|وزٹ|کال|میٹنگ)/)) { k = 'bz_meet'; effect = 'meet'; }
+  if (has(/(\bbook|appointment|reserve|reservation|tomorrow|visit|call|meeting|موعد|احجز|حجز|بكرة|غدا(?!ء)|غداً|زيارة|مكالمة|اپائنٹمنٹ|بک|(^|\s)کل(?![ء-ۓ])|وزٹ|کال|میٹنگ)/)) { k = 'bz_meet'; effect = 'meet'; }
   else if (has(/(price|pricing|cost|how much|rate|fee|service|menu|package|سعر|أسعار|اسعار|كم|خدمات|الخدمات|باقة|قائمة|قیمت|قیمتیں|ریٹ|سروس|پیکج|فیس)/)) k = 'bz_price';
   else if (has(/(hour|timing|time|open|close|when|دوام|ساعات|أوقات|اوقات|متى|مفتوح|ٹائم|وقت|اوقات|کب|کھل)/)) k = B.hours ? 'bz_hours' : 'bz_def';
   else if (has(/(where|location|address|branch|map|وين|أين|موقع|العنوان|فرع|کہاں|لوکیشن|پتہ|ایڈریس)/)) k = B.more ? 'bz_where' : 'bz_def';
@@ -656,12 +656,14 @@ function acceptedOffer(c, s) {
   return last && last.offer > NOW() && /^(yes|yeah|yep|ok|sure|great|please|book it|نعم|[اأإ]ي[هو]|تمام|طيب|موافق|احجزه|جی|ہاں|ٹھیک|اوکے|بک کر)/.test(s)
     && !/\d|[٠-٩۰-۹?؟]|tomorrow|today|\bbut\b|بكر|غد|اليوم|لكن|آج|لیکن|مگر|(^|\s)کل(\s|$)/.test(s) ? last.offer : 0;
 }
-// Built-in booking: tomorrow if the business is open, or the offer the customer agreed to. Otherwise returns the answer that says why not.
+// Built-in booking: tomorrow if the business is open, or the offer the customer agreed to. Otherwise returns the answer that says why not,
+// or only offers the time if the customer just asks ("Are you open tomorrow?").
 function meetOrOffer(c, s, lg, hours, title, v) {
-  let ts = acceptedOffer(c, s);
+  const asks = /[?؟]/.test(s), booked = c.msgs.filter(m => m.at > NOW()).pop(); // booked = the appointment already made in this chat
+  let ts = acceptedOffer(c, s) || (asks && booked ? booked.at : 0);
   if (!ts) {
-    const r = HOURS.check(hours, 1);
-    if (!r.ok) return { text: HOURS.say(lg, r, hours), lang: lg, offer: r.next && meetTs(r.next.day, r.next.time) };
+    const r = HOURS.check(hours, 1), next = r.ok ? r : r.next;
+    if (!r.ok || asks) return { text: r.ok ? HOURS.offer(lg, r) : HOURS.say(lg, r, hours), lang: lg, offer: next && meetTs(next.day, next.time) };
     ts = meetTs(r.day, r.time);
   }
   v.d = fdateL(ts, lg) + ' · ' + ftimeL(ts, lg); bookMeeting(lead(c.lead), ts, title, true);
@@ -688,7 +690,7 @@ async function remoteAI(c, text) {
       const m = j.meeting || { day_offset: 1, time: '11:00' };
       bookMeeting(l, meetTs(m.day_offset, m.time), null, true); effect = 'meet';
     } else if (j.action === 'send_proposal') effect = 'prop';
-    return { text: j.reply, lang: lg, effect, delta: j.score_delta, llm: true };
+    return { text: j.reply, lang: lg, effect, delta: j.score_delta, llm: true, offer: j.offer && meetTs(j.offer.day_offset, j.offer.time) };
   } catch (e) { return null; } finally { clearTimeout(timer); }
 }
 function runAI(c, text) {
@@ -707,10 +709,11 @@ function applyAI(c, r) {
     save(); render();
 }
 function bookMeeting(l, ts, title, viaAI) {
-  S.meetings.push({ id: 'm' + NOW(), title: title || (t('bookMeet') + ' – ' + l.name), ts, added: true, lead: l.id });
   const c = S.convos.find(x => x.lead === l.id);
+  if (viaAI && c && c.msgs.some(m => m.at === ts)) return; // this time is already booked in this chat
+  S.meetings.push({ id: 'm' + NOW(), title: title || (t('bookMeet') + ' – ' + l.name), ts, added: true, lead: l.id });
   const d = fdate(ts) + ' · ' + ftime(ts);
-  if (c) c.msgs.push({ d: 'sys', k: 'sys_meet', v: { d }, ts: NOW() + 1 });
+  if (c) c.msgs.push({ d: 'sys', k: 'sys_meet', v: { d }, at: ts, ts: NOW() + 1 });
   notify('tMeet', { d }, 'calchk', 'g-purple');
   toast(t('tMeet', { d }), 'calchk', 'g-purple');
   if (['new', 'contacted'].includes(l.stage)) l.stage = 'qualified';

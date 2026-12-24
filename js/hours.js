@@ -137,14 +137,17 @@ function dayName(lang, day) {
   const d = saudi(); d.setUTCDate(d.getUTCDate() + day);
   return d.toLocaleDateString((TEXT[lang] || TEXT.en).loc, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/[,،]/g, '');
 }
+const put = (s, k, v) => s.split('{' + k + '}').join(v);
+const when = (lang, x) => { const [h, m] = x.time.split(':'); return `${dayName(lang, x.day)} · ${h % 12 || 12}:${m}\u00a0${(TEXT[lang] || TEXT.en).ap[h < 12 ? 0 : 1]}`; }; // "11:00 AM" stays on one line
+// x = open day and time: "Saturday 26 December · 11:00 AM is available. Shall I book it for you?"
+const offer = (lang, x) => put((TEXT[lang] || TEXT.en).next, 'n', when(lang, x));
 // r = result of check(), hours = the text the customer may see
 function say(lang, r, hours) {
-  const T = TEXT[lang] || TEXT.en, put = (s, k, v) => s.split('{' + k + '}').join(v);
-  const when = x => { const [h, m] = x.time.split(':'); return `${dayName(lang, x.day)} · ${h % 12 || 12}:${m}\u00a0${T.ap[h < 12 ? 0 : 1]}`; }; // "11:00 AM" stays on one line
-  const why = r.why === 'unknown' ? T.unknown : put(T[r.why], 'd', r.why === 'closed' ? dayName(lang, r.day) : when(r));
-  return why + (hours ? '\n' + put(T.hours, 'h', hours) : '') + (r.next ? '\n\n' + put(T.next, 'n', when(r.next)) : '');
+  const T = TEXT[lang] || TEXT.en;
+  const why = r.why === 'unknown' ? T.unknown : put(T[r.why], 'd', r.why === 'closed' ? dayName(lang, r.day) : when(lang, r));
+  return why + (hours ? '\n' + put(T.hours, 'h', hours) : '') + (r.next ? '\n\n' + offer(lang, r.next) : '');
 }
 
-const api = { OWN, read, check, say, dayName, saudi, hhmm };
+const api = { OWN, read, check, say, offer, dayName, saudi, hhmm };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.SGHours = api;
 })();

@@ -42,7 +42,7 @@ Paid alternatives (optional): `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
 Optional model overrides: `GEMINI_MODEL`, `GROQ_MODEL`.
 
 The AI uses the **Knowledge Base** page as its facts, replies in the customer's language (EN/AR/UR), and can book meetings or send proposals.
-Bookings follow the working hours (`js/hours.js`, used by the page and by `api/chat.js`): on a closed day or outside the hours the agent says so and offers the next open time. If the hours of a personalized demo are missing or not clear, nothing is booked and the agent says that the team has to confirm first.
+Bookings follow the working hours (`js/hours.js`, used by the page and by `api/chat.js`): on a closed day or outside the hours the agent says so and offers the next open time. If the hours of a personalized demo are missing or not clear, nothing is booked and the agent says that the team has to confirm first. A question alone ("How much is it?") books nothing either: the agent offers a time and books it after a yes, once per chat.
 Protection: max 25 messages per visitor per 10 minutes, input length limits, and a role-locked system prompt. If every provider fails, the demo falls back to built-in replies.
 Note: free-tier prompts may be used by the provider to improve their models — fine for a public demo, don't use free keys for confidential client data.
 
