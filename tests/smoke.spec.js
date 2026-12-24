@@ -67,6 +67,7 @@ test('AI agent replies to a customer message', async ({ page }) => {
 });
 
 test('booking a meeting adds it to the calendar', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T10:00:00+03:00')); // a Monday: the business is open the next day
   await page.goto('/#/agent/chat/c1');
   await page.fill('#compose', 'Book a call tomorrow');
   await page.press('#compose', 'Enter');

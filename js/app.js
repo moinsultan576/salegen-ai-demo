@@ -1,7 +1,7 @@
 /* ================= SaleGen AI — Live Demo App ================= */
 (function () {
 'use strict';
-const T = window.I18N;
+const T = window.I18N, HOURS = window.SGHours;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const store = {
@@ -627,9 +627,11 @@ function aiReply(c, text) {
   else if (has(/(erp|integrat|connect|api|crm|ربط|تكامل|نظام|جڑ|انٹیگریشن|سسٹم)/)) k = 'r_integ';
   else if (has(/(where|location|office|address|أين|وين|مكتب|موقع|العنوان|کہاں|دفتر|پتہ)/)) k = 'r_where';
   else if (has(/(thank|thanks|شكر|مشكور|شکریہ|👍)/)) k = 'r_thanks';
+  else if (acceptedOffer(c, s)) { k = 'r_meet'; effect = 'meet'; }
   else if (has(/^(yes|ok|okay|sure|great|نعم|ايوه|تمام|طيب|جی|ہاں|ٹھیک|اوکے)/)) k = 'r_yes';
   else if (has(/^(hi|hello|hey|salam|assalam|aoa|السلام|مرحبا|اهلا|أهلا|هلا|ہیلو|سلام)/)) k = 'r_greet';
-  if (effect === 'meet') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0); v.d = fdateL(d.getTime(), lg) + ' · ' + ftimeL(d.getTime(), lg); bookMeeting(l, d.getTime(), null, true); }
+  if (k === 'r_demo') { const r = HOURS.check(HOURS.OWN[lg], 1); v.d = r.ok ? tl(lg, 'tomorrow').toLowerCase() : HOURS.dayName(lg, r.next.day); }
+  if (effect === 'meet') { const refusal = meetOrOffer(c, s, lg, HOURS.OWN[lg], null, v); if (refusal) return refusal; }
   if (effect === 'prop') { v.name = (l.names && l.names[lg]) || l.name; }
   return { text: tl(lg, k, v), lang: lg, effect };
 }
@@ -642,8 +644,27 @@ function bizReply(c, text, B) {
   else if (has(/(hour|timing|time|open|close|when|دوام|ساعات|أوقات|اوقات|متى|مفتوح|ٹائم|وقت|اوقات|کب|کھل)/)) k = B.hours ? 'bz_hours' : 'bz_def';
   else if (has(/(where|location|address|branch|map|وين|أين|موقع|العنوان|فرع|کہاں|لوکیشن|پتہ|ایڈریس)/)) k = B.more ? 'bz_where' : 'bz_def';
   else if (has(/^(hi|hello|hey|salam|assalam|aoa|السلام|مرحبا|اهلا|أهلا|هلا|ہیلو|سلام)/)) k = 'pzHi';
-  if (effect === 'meet') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0); v.d = fdateL(d.getTime(), lg) + ' · ' + ftimeL(d.getTime(), lg); bookMeeting(l, d.getTime(), B.name + ' – ' + l.name, true); }
+  else if (acceptedOffer(c, s)) { k = 'bz_meet'; effect = 'meet'; }
+  if (effect === 'meet') { const refusal = meetOrOffer(c, s, lg, B.hours, B.name + ' – ' + l.name, v); if (refusal) return refusal; }
   return { text: tl(lg, k, v), lang: lg, effect };
+}
+// Calendar time of a Saudi day (0 = today) and time, the same for visitors in other countries.
+const meetTs = (day, time) => { const d = HOURS.saudi(), [h, m] = time.split(':'); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + day, h, m).getTime(); };
+// The time offered in the last answer, if the customer now simply agrees to it.
+function acceptedOffer(c, s) {
+  const last = c.msgs.filter(m => m.d === 'out').pop();
+  return last && last.offer > NOW() && /^(yes|yeah|yep|ok|sure|great|please|book it|نعم|[اأإ]ي[هو]|تمام|طيب|موافق|احجزه|جی|ہاں|ٹھیک|اوکے|بک کر)/.test(s)
+    && !/\d|[٠-٩۰-۹?؟]|tomorrow|today|\bbut\b|بكر|غد|اليوم|لكن|آج|لیکن|مگر|(^|\s)کل(\s|$)/.test(s) ? last.offer : 0;
+}
+// Built-in booking: tomorrow if the business is open, or the offer the customer agreed to. Otherwise returns the answer that says why not.
+function meetOrOffer(c, s, lg, hours, title, v) {
+  let ts = acceptedOffer(c, s);
+  if (!ts) {
+    const r = HOURS.check(hours, 1);
+    if (!r.ok) return { text: HOURS.say(lg, r, hours), lang: lg, offer: r.next && meetTs(r.next.day, r.next.time) };
+    ts = meetTs(r.day, r.time);
+  }
+  v.d = fdateL(ts, lg) + ' · ' + ftimeL(ts, lg); bookMeeting(lead(c.lead), ts, title, true);
 }
 const fdateL = (ts, lg) => { const o = LANG; LANG = lg; const s = fdate(ts); LANG = o; return s; };
 const ftimeL = (ts, lg) => { const o = LANG; LANG = lg; const s = ftime(ts); LANG = o; return s; };
@@ -664,9 +685,8 @@ async function remoteAI(c, text) {
     if (!j || !j.reply) return null;
     let effect = null;
     if (j.action === 'book_meeting') {
-      const d = new Date(); d.setDate(d.getDate() + (j.meeting ? j.meeting.day_offset : 1));
-      const [hh, mm] = (j.meeting ? j.meeting.time : '11:00').split(':').map(Number); d.setHours(hh || 11, mm || 0, 0, 0);
-      bookMeeting(l, d.getTime(), null, true); effect = 'meet';
+      const m = j.meeting || { day_offset: 1, time: '11:00' };
+      bookMeeting(l, meetTs(m.day_offset, m.time), null, true); effect = 'meet';
     } else if (j.action === 'send_proposal') effect = 'prop';
     return { text: j.reply, lang: lg, effect, delta: j.score_delta, llm: true };
   } catch (e) { return null; } finally { clearTimeout(timer); }
@@ -679,7 +699,7 @@ function runAI(c, text) {
 function applyAI(c, r) {
     const l = lead(c.lead);
     ui.typing = null;
-    c.msgs.push({ d: 'out', text: r.text, lang: r.lang !== LANG ? r.lang : null, ai: 1, llm: r.llm ? 1 : 0, ts: NOW() }); c.ts = NOW();
+    c.msgs.push({ d: 'out', text: r.text, lang: r.lang !== LANG ? r.lang : null, ai: 1, llm: r.llm ? 1 : 0, offer: r.offer, ts: NOW() }); c.ts = NOW();
     const before = l.score; l.score = Math.min(99, l.score + (r.delta != null ? Math.max(1, r.delta) : (r.effect ? 6 : 3))); l.ts = NOW();
     if (l.stage === 'new') l.stage = 'contacted';
     if (r.effect === 'prop') { c.msgs.push({ d: 'out', text: tl(r.lang, 'propFile', { name: l.name.replace(/\s+/g, '_') }), file: tl(r.lang, 'propFile', { name: l.name.replace(/\s+/g, '_') }), ts: NOW() }); c.msgs.push({ d: 'sys', k: 'sys_prop', ts: NOW() }); l.stage = 'proposal'; }
